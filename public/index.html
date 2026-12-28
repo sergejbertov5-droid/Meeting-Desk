@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Meeting Desk — разбор встречи</title>
+    <link rel="stylesheet" href="/assets/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">Meeting Desk</div>
+      <div class="toolbar">
+        <span class="demo">ИИ + локальный режим</span>
+        <div class="theme" role="group" aria-label="Цветовая тема">
+          <button data-theme-choice="light">Светлая</button
+          ><button data-theme-choice="dark">Тёмная</button
+          ><button data-theme-choice="system">Система</button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Разбор встречи</h1>
+          <p>
+            Вставьте текст разговора, чтобы получить короткое резюме и список
+            задач.
+          </p>
+        </div>
+      </div>
+      <div class="grid" id="workspace">
+        <section class="card">
+          <div class="top"><h2>Текст встречи</h2><button id="importButton" class="copy" type="button">Импорт файла</button></div>
+          <input id="importFile" type="file" accept=".txt,.md,.srt,.vtt,text/plain,text/vtt" hidden />
+          <p id="importStatus" class="import-status" role="status" hidden></p>
+          <div class="examples">
+            <button class="chip" data-example="main">Пример из задания</button
+            ><button class="chip" data-example="none">Без задач</button
+            ><button class="chip" data-example="error">Пример ошибки</button>
+          </div>
+          <textarea
+            id="transcript"
+            aria-label="Текст встречи"
+            maxlength="30000"
+            placeholder="Вставьте текст встречи…"
+          ></textarea>
+          <div class="meta">
+            <span id="count">0 символов</span
+            ><button id="clear" class="copy">Очистить</button>
+          </div>
+          <div id="error" class="error" role="alert" hidden></div>
+          <div class="analysis-actions">
+            <button type="button" id="localRun" class="chip local-run">Локально, без ИИ</button>
+            <button type="button" id="run" class="primary">Подвести итоги</button>
+          </div>
+        </section>
+        <section class="card output">
+          <div class="top">
+            <h2>Итоги встречи</h2>
+            <div class="result-top">
+              <span id="stateLabel" class="status">Нет текста</span
+              ><button id="copy" class="copy" hidden>Скопировать итоги</button>
+            </div>
+          </div>
+          <div id="empty" class="state">
+            <h3>Здесь появятся итоги</h3>
+            <p>Вставьте текст встречи и нажмите «Подвести итоги».</p>
+          </div>
+          <div id="loading" class="state" hidden role="status">
+            <h3>Читаем текст встречи…</h3>
+            <p>Это может занять несколько секунд.</p>
+            <div class="progress"><span></span></div>
+          </div>
+          <div id="failedState" class="state error-output" hidden>
+            <h3>Не получилось подвести итоги</h3>
+            <p>Ваш текст остался на месте.</p>
+            <div id="failureReason" class="error" role="alert"></div>
+            <button id="retry" class="primary retry">Повторить</button>
+          </div>
+          <div id="result" class="result" hidden aria-live="polite">
+            <p id="modeNotice" class="mode-notice" role="status" hidden></p>
+            <div class="summary">
+              <div class="section-title">Краткое резюме</div>
+              <p id="summary"></p>
+            </div>
+            <div class="tasks-head"><h3 id="tasksTitle">Задачи</h3><div class="task-actions"><button id="addTask" class="copy" type="button">+ Задача</button><button id="restoreTasks" class="copy" type="button" hidden>Отменить правки</button></div></div>
+            <p id="manualNotice" class="mode-notice" role="status" hidden>Есть ручные изменения. Исходные цитаты относятся к первоначальному извлечению.</p>
+            <div id="taskList"></div>
+            <div
+              id="sourceQuote"
+              class="source-quote"
+              hidden
+              aria-live="polite"
+            ></div>
+            <p id="note" class="note">
+              Если имя или срок не называли, в таблице будет прочерк.
+            </p>
+            <div class="export-actions" aria-label="Экспорт протокола">
+              <span>Экспорт</span><button type="button" id="exportCsv" class="copy">CSV</button><button type="button" id="exportMd" class="copy">Markdown</button><button type="button" id="printReport" class="copy">Печать / PDF</button>
+            </div>
+            <p id="exportStatus" class="import-status" role="status" hidden></p>
+          </div>
+        </section>
+      </div>
+      <p class="workspace-notice">
+        «Подвести итоги» отправляет текст в DeepSeek через Inferaft.
+        «Локально, без ИИ» обрабатывает текст в браузере без передачи на сервер.
+        При сбое ИИ включается явно обозначенный ограниченный локальный разбор.
+      </p>
+      <dialog id="taskDialog" aria-labelledby="taskDialogTitle">
+        <form id="taskForm" method="dialog">
+          <h2 id="taskDialogTitle">Изменить задачу</h2>
+          <p id="editContext" class="note"></p>
+          <label for="editTitle">Действие</label><textarea id="editTitle" required maxlength="300" rows="2"></textarea>
+          <label for="editOwner">Ответственный</label><input id="editOwner" maxlength="100" placeholder="Не указан" />
+          <label for="editDue">Срок</label><input id="editDue" maxlength="100" placeholder="Не указан" />
+          <p id="editError" class="error" role="alert" hidden></p>
+          <div class="dialog-actions"><button id="deleteTask" type="button" class="copy danger">Удалить</button><button id="cancelTask" type="button" class="copy">Отмена</button><button id="saveTask" type="submit" class="primary">Сохранить</button></div>
+        </form>
+      </dialog>
+      <div class="guide-stack">
+        <section class="guide-section" aria-labelledby="guide-title">
+          <div class="guide-head">
+            <div>
+              <p class="guide-kicker">Инструкция</p>
+              <h2 id="guide-title">Как пользоваться</h2>
+            </div>
+            <p>
+              Всё просто: добавьте текст, получите итоги и проверьте их перед
+              отправкой коллегам.
+            </p>
+          </div>
+          <ol class="workflow-list">
+            <li>
+              <h3>Вставьте текст</h3>
+              <p>Подойдёт расшифровка звонка или ваши заметки. Можно импортировать TXT, MD, SRT и VTT.</p>
+            </li>
+            <li>
+              <h3>Подведите итоги</h3>
+              <p>Сервис выделит главное и составит список задач.</p>
+            </li>
+            <li>
+              <h3>Сверьте с разговором</h3>
+              <p>Откройте цитату, при необходимости уточните задачу и экспортируйте протокол.</p>
+            </li>
+          </ol>
+        </section>
+        <section
+          class="guide-section trace-section"
+          aria-labelledby="trace-title"
+        >
+          <div class="trace-copy">
+            <p class="guide-kicker">Пример</p>
+            <h2 id="trace-title">Откуда взялась задача?</h2>
+            <p>
+              В пятницу выходит продукт. Но Ане и Борису не назначали отдельные
+              сроки. Нажмите на имя, чтобы увидеть, где это сказано.
+            </p>
+            <button class="primary trace-try" id="trace-try" type="button">
+              Попробовать этот пример
+            </button>
+            <p id="trace-message" class="trace-note" role="status"></p>
+          </div>
+          <div class="trace-example">
+            <div class="trace-caption">
+              <span>Текст разговора</span><span>Готовый пример</span>
+            </div>
+            <blockquote>
+              «Договорились выпустить первую версию в пятницу.
+              <span id="trace-anya" class="trace-highlight"
+                >Аня подготовит макет</span
+              >, <span id="trace-boris">Борис проверит форму</span>».
+            </blockquote>
+            <div
+              class="trace-switch"
+              role="group"
+              aria-label="Выберите поручение для проверки"
+            >
+              <button type="button" data-trace="anya" aria-pressed="true">
+                Аня · макет
+              </button>
+              <button type="button" data-trace="boris" aria-pressed="false">
+                Борис · форма
+              </button>
+            </div>
+            <div class="trace-connector">
+              <span>Эта фраза — основание для задачи</span>
+            </div>
+            <div class="trace-result">
+              <span class="trace-tag">Задача</span>
+              <strong id="trace-task" aria-live="polite"
+                >Подготовить макет</strong
+              >
+              <dl>
+                <div>
+                  <dt>Ответственный</dt>
+                  <dd id="trace-owner">Аня</dd>
+                </div>
+                <div>
+                  <dt>Срок</dt>
+                  <dd>—</dd>
+                </div>
+              </dl>
+            </div>
+            <p class="trace-note">
+              Это готовый пример. ИИ здесь не запускается.
+            </p>
+          </div>
+        </section>
+        <section
+          class="guide-section help-section"
+          aria-labelledby="help-title"
+        >
+          <div>
+            <p class="guide-kicker">Справка</p>
+            <h2 id="help-title">Частые вопросы</h2>
+            <p>Проверяйте итоги перед отправкой: модель может ошибиться.</p>
+          </div>
+          <div class="help-list">
+            <details>
+              <summary>Что, если на встрече не было поручений?</summary>
+              <p>При ответе ИИ вы увидите «Задач нет». Локальный разбор ищет только явно сформулированные поручения; отсутствие найденных задач не гарантирует, что их не было.</p>
+            </details>
+            <details>
+              <summary>Что, если произошла ошибка?</summary>
+              <p>
+                Текст сохранится. Если ИИ недоступен, сервис покажет предварительные итоги по локальным правилам. Можно также нажать «Локально, без ИИ». Платных запросов нет.
+              </p>
+            </details>
+            <details>
+              <summary>Где хранятся данные встречи?</summary>
+              <p>
+                Мы не сохраняем текст или итоги в базе данных. В режиме ИИ текст отправляется в Inferaft; при выборе локального режима текст остаётся в браузере.
+              </p>
+            </details>
+            <details>
+              <summary>Есть ли ограничения у демонстрации?</summary>
+              <p>
+                Запросы к ИИ бесплатные, но их число и период доступа ограничены. Локальный режим не расходует квоту ИИ.
+              </p>
+            </details>
+          </div>
+        </section>
+      </div>
+      <footer class="page-footer">
+        <span><strong>Meeting Desk</strong> · Разбор встречи</span>
+        <a href="#workspace">К тексту встречи ↑</a>
+      </footer>
+    </main>
+    <script src="/assets/local-analysis.js" defer></script>
+    <script src="/assets/protocol-tools.js" defer></script>
+    <script src="/assets/app.js" defer></script>
+  </body>
+</html>
